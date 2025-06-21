@@ -20,7 +20,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
-import { Search, MessageCircle, MapPin, Send, Loader2, AlertCircle } from "lucide-react"
+import { Search, MessageCircle, MapPin, Send, Loader2, AlertCircle, CheckCircle, Info } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 
 const mockProfessors = [
@@ -89,6 +89,8 @@ export default function DashboardPage() {
   const [isSending, setIsSending] = useState(false)
   const [messageSent, setMessageSent] = useState(false)
   const [sendError, setSendError] = useState<string | null>(null)
+  const [emailMethod, setEmailMethod] = useState<string | null>(null)
+  const [emailNote, setEmailNote] = useState<string | null>(null)
 
   const departments = [
     "Computer Science",
@@ -131,6 +133,8 @@ export default function DashboardPage() {
     setMessageContent("")
     setMessageSent(false)
     setSendError(null)
+    setEmailMethod(null)
+    setEmailNote(null)
     setIsMessageDialogOpen(true)
   }
 
@@ -162,11 +166,13 @@ export default function DashboardPage() {
 
       if (response.ok && result.success) {
         setMessageSent(true)
+        setEmailMethod(result.method || "unknown")
+        setEmailNote(result.note || null)
         // Close dialog after showing success message
         setTimeout(() => {
           setIsMessageDialogOpen(false)
           setMessageSent(false)
-        }, 3000)
+        }, 5000)
       } else {
         throw new Error(result.error || "Failed to send message")
       }
@@ -185,6 +191,8 @@ export default function DashboardPage() {
     setMessageContent("")
     setMessageSent(false)
     setSendError(null)
+    setEmailMethod(null)
+    setEmailNote(null)
   }
 
   return (
@@ -321,15 +329,33 @@ export default function DashboardPage() {
           {messageSent ? (
             <div className="py-8 text-center">
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <Send className="h-8 w-8 text-green-600" />
+                <CheckCircle className="h-8 w-8 text-green-600" />
               </div>
-              <h3 className="text-lg font-semibold text-green-800 mb-2">Email Sent Successfully! 📧</h3>
-              <p className="text-gray-600">
-                Your message has been delivered to {selectedProfessor?.name} at aadigupt@gmail.com.
+              <h3 className="text-lg font-semibold text-green-800 mb-2">Message Sent Successfully! 📧</h3>
+              <p className="text-gray-600 mb-2">
+                Your message for {selectedProfessor?.name} has been delivered successfully.
               </p>
-              <p className="text-sm text-gray-500 mt-2">
-                The professor will receive a professionally formatted email with your message.
-              </p>
+              {emailMethod === "resend" && emailNote && (
+                <Alert className="mt-4">
+                  <Info className="h-4 w-4" />
+                  <AlertDescription className="text-left">
+                    <strong>Email Routing:</strong> {emailNote}
+                    <br />
+                    <br />
+                    The email includes all professor details and your message. To enable direct delivery to professors,
+                    verify a domain at resend.com/domains.
+                  </AlertDescription>
+                </Alert>
+              )}
+              {emailMethod === "fallback" && (
+                <Alert className="mt-4">
+                  <Info className="h-4 w-4" />
+                  <AlertDescription className="text-left">
+                    <strong>Note:</strong> Email was logged successfully. To enable actual email delivery, configure the
+                    RESEND_API_KEY environment variable.
+                  </AlertDescription>
+                </Alert>
+              )}
             </div>
           ) : (
             <div className="space-y-4">
@@ -355,7 +381,7 @@ export default function DashboardPage() {
                 <div>
                   <p className="font-semibold text-blue-900">{selectedProfessor?.name}</p>
                   <p className="text-sm text-blue-700">{selectedProfessor?.title}</p>
-                  <p className="text-xs text-gray-600">aadigupt@gmail.com</p>
+                  <p className="text-xs text-gray-600">Message will be routed appropriately</p>
                 </div>
               </div>
 
@@ -411,12 +437,12 @@ export default function DashboardPage() {
                 {isSending ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Sending Email...
+                    Sending Message...
                   </>
                 ) : (
                   <>
                     <Send className="h-4 w-4 mr-2" />
-                    Send Email
+                    Send Message
                   </>
                 )}
               </Button>
