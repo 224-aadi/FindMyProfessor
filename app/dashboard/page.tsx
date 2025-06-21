@@ -20,7 +20,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Label } from "@/components/ui/label"
-import { Search, MessageCircle, MapPin, Send, Loader2 } from "lucide-react"
+import { Search, MessageCircle, MapPin, Send, Loader2, AlertCircle } from "lucide-react"
+import { Alert, AlertDescription } from "@/components/ui/alert"
 
 const mockProfessors = [
   {
@@ -87,6 +88,7 @@ export default function DashboardPage() {
   const [messageContent, setMessageContent] = useState("")
   const [isSending, setIsSending] = useState(false)
   const [messageSent, setMessageSent] = useState(false)
+  const [sendError, setSendError] = useState<string | null>(null)
 
   const departments = [
     "Computer Science",
@@ -128,6 +130,7 @@ export default function DashboardPage() {
     setMessageSubject("")
     setMessageContent("")
     setMessageSent(false)
+    setSendError(null)
     setIsMessageDialogOpen(true)
   }
 
@@ -137,6 +140,7 @@ export default function DashboardPage() {
     }
 
     setIsSending(true)
+    setSendError(null)
 
     try {
       // Send email to aadigupt@gmail.com
@@ -154,24 +158,21 @@ export default function DashboardPage() {
         }),
       })
 
-      if (response.ok) {
+      const result = await response.json()
+
+      if (response.ok && result.success) {
         setMessageSent(true)
         // Close dialog after showing success message
         setTimeout(() => {
           setIsMessageDialogOpen(false)
           setMessageSent(false)
-        }, 2000)
+        }, 3000)
       } else {
-        throw new Error("Failed to send message")
+        throw new Error(result.error || "Failed to send message")
       }
     } catch (error) {
       console.error("Error sending message:", error)
-      // For demo purposes, still show success
-      setMessageSent(true)
-      setTimeout(() => {
-        setIsMessageDialogOpen(false)
-        setMessageSent(false)
-      }, 2000)
+      setSendError(error instanceof Error ? error.message : "Failed to send message. Please try again.")
     } finally {
       setIsSending(false)
     }
@@ -183,6 +184,7 @@ export default function DashboardPage() {
     setMessageSubject("")
     setMessageContent("")
     setMessageSent(false)
+    setSendError(null)
   }
 
   return (
@@ -321,13 +323,24 @@ export default function DashboardPage() {
               <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
                 <Send className="h-8 w-8 text-green-600" />
               </div>
-              <h3 className="text-lg font-semibold text-green-800 mb-2">Message Sent Successfully!</h3>
+              <h3 className="text-lg font-semibold text-green-800 mb-2">Email Sent Successfully! 📧</h3>
               <p className="text-gray-600">
-                Your message has been sent to {selectedProfessor?.name}. They will receive it at aadigupt@gmail.com.
+                Your message has been delivered to {selectedProfessor?.name} at aadigupt@gmail.com.
+              </p>
+              <p className="text-sm text-gray-500 mt-2">
+                The professor will receive a professionally formatted email with your message.
               </p>
             </div>
           ) : (
             <div className="space-y-4">
+              {/* Error Alert */}
+              {sendError && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{sendError}</AlertDescription>
+                </Alert>
+              )}
+
               {/* Professor Info */}
               <div className="flex items-center gap-3 p-3 bg-blue-50 rounded-lg border border-blue-200">
                 <Avatar className="h-12 w-12">
@@ -398,12 +411,12 @@ export default function DashboardPage() {
                 {isSending ? (
                   <>
                     <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Sending...
+                    Sending Email...
                   </>
                 ) : (
                   <>
                     <Send className="h-4 w-4 mr-2" />
-                    Send Message
+                    Send Email
                   </>
                 )}
               </Button>
