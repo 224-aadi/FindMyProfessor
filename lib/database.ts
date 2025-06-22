@@ -381,6 +381,32 @@ export const seedInitialData = async () => {
       currentStudents: 1,
       rating: 4.7,
       reviewCount: 10
+    },
+    {
+      name: "Dr. Lisa Thompson",
+      department: "Chemistry",
+      college: "College of Letters & Science",
+      title: "Associate Professor of Environmental Chemistry",
+      image: "/placeholder.svg?height=64&width=64",
+      specialties: ["Environmental Chemistry", "Analytical Chemistry", "Water Quality"],
+      bio: "Researching environmental contaminants and developing analytical methods for water quality assessment.",
+      office: "Chemistry Building 2120",
+      email: "lthompson@ucdavis.edu",
+      phone: "(530) 752-7890",
+      website: "https://www.chemistry.ucdavis.edu/~lthompson",
+      researchInterests: ["Water Contamination", "Analytical Methods", "Environmental Monitoring"],
+      publications: [
+        "Thompson, L. et al. (2023). Novel methods for detecting microplastics in water. Environmental Science & Technology.",
+        "Thompson, L. et al. (2022). Chemical analysis of agricultural runoff. Journal of Environmental Chemistry."
+      ],
+      awards: ["ACS Young Investigator Award", "UC Davis Chancellor's Fellow"],
+      education: ["Ph.D. Chemistry, UC Berkeley", "B.S. Chemistry, UC San Diego"],
+      experience: ["Postdoc, Stanford University", "Research Chemist, EPA"],
+      availability: "accepting",
+      maxStudents: 2,
+      currentStudents: 0,
+      rating: 4.5,
+      reviewCount: 6
     }
   ]
 
@@ -400,6 +426,56 @@ export const seedInitialData = async () => {
     console.log("Successfully seeded initial professor data")
   } catch (error) {
     console.error("Error seeding data:", error)
+    throw error
+  }
+}
+
+// Add a single new professor to existing database
+export const addNewProfessor = async () => {
+  const newProfessor: Omit<Professor, "id" | "createdAt" | "updatedAt"> = {
+    name: "Dr. Lisa Thompson",
+    department: "Chemistry",
+    college: "College of Letters & Science",
+    title: "Associate Professor of Environmental Chemistry",
+    image: "/placeholder.svg?height=64&width=64",
+    specialties: ["Environmental Chemistry", "Analytical Chemistry", "Water Quality"],
+    bio: "Researching environmental contaminants and developing analytical methods for water quality assessment.",
+    office: "Chemistry Building 2120",
+    email: "lthompson@ucdavis.edu",
+    phone: "(530) 752-7890",
+    website: "https://www.chemistry.ucdavis.edu/~lthompson",
+    researchInterests: ["Water Contamination", "Analytical Methods", "Environmental Monitoring"],
+    publications: [
+      "Thompson, L. et al. (2023). Novel methods for detecting microplastics in water. Environmental Science & Technology.",
+      "Thompson, L. et al. (2022). Chemical analysis of agricultural runoff. Journal of Environmental Chemistry."
+    ],
+    awards: ["ACS Young Investigator Award", "UC Davis Chancellor's Fellow"],
+    education: ["Ph.D. Chemistry, UC Berkeley", "B.S. Chemistry, UC San Diego"],
+    experience: ["Postdoc, Stanford University", "Research Chemist, EPA"],
+    availability: "accepting",
+    maxStudents: 2,
+    currentStudents: 0,
+    rating: 4.5,
+    reviewCount: 6
+  }
+
+  try {
+    // Check if professor already exists
+    const existingProfessors = await getAllProfessors()
+    const professorExists = existingProfessors.some(prof => 
+      prof.name === newProfessor.name && prof.department === newProfessor.department
+    )
+    
+    if (professorExists) {
+      console.log("Professor already exists in database")
+      return
+    }
+
+    // Add the new professor
+    await addProfessor(newProfessor)
+    console.log("Successfully added new professor: Dr. Lisa Thompson")
+  } catch (error) {
+    console.error("Error adding new professor:", error)
     throw error
   }
 } 
