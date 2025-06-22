@@ -1,18 +1,54 @@
+"use client"
+
 import type { ReactNode } from "react"
-import { redirect } from "next/navigation"
-import { getSession } from "@/lib/auth"
+import { useEffect } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { GraduationCap, User, LogOut } from "lucide-react"
-import { signOut } from "@/lib/auth"
+import { signOutWithFirebase } from "@/lib/firebase-auth"
+import { useAuth } from "@/hooks/useAuth"
+import { useRouter } from "next/navigation"
 
-export default async function DashboardLayout({ children }: { children: ReactNode }) {
-  // Check if user is authenticated
-  const session = await getSession()
+export default function DashboardLayout({ children }: { children: ReactNode }) {
+  const { user, loading, isAuthenticated } = useAuth()
+  const router = useRouter()
 
-  // If not authenticated, redirect to sign in
-  if (!session) {
-    redirect("/auth/signin")
+  const handleSignOut = async () => {
+    const result = await signOutWithFirebase()
+    if (result.success) {
+      router.push("/auth/signin")
+    }
+  }
+
+  // Handle redirect when not authenticated
+  useEffect(() => {
+    if (!loading && !isAuthenticated) {
+      router.push("/auth/signin")
+    }
+  }, [loading, isAuthenticated, router])
+
+  // Show loading while checking authentication
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p>Loading...</p>
+        </div>
+      </div>
+    )
+  }
+
+  // If not authenticated, show loading while redirecting
+  if (!isAuthenticated) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto mb-4"></div>
+          <p>Redirecting to sign in...</p>
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -26,16 +62,15 @@ export default async function DashboardLayout({ children }: { children: ReactNod
           </Link>
           <nav className="flex items-center space-x-4">
             <div className="flex items-center space-x-2">
+              <span className="text-sm text-gray-600">Welcome, {user?.displayName || user?.email}</span>
               <Link href="/profile">
                 <Button variant="ghost" size="icon">
                   <User className="h-5 w-5" />
                 </Button>
               </Link>
-              <form action={signOut}>
-                <Button variant="ghost" size="icon" type="submit">
-                  <LogOut className="h-5 w-5" />
-                </Button>
-              </form>
+              <Button variant="ghost" size="icon" onClick={handleSignOut}>
+                <LogOut className="h-5 w-5" />
+              </Button>
             </div>
           </nav>
         </div>

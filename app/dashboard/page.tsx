@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -22,64 +22,16 @@ import {
 import { Label } from "@/components/ui/label"
 import { Search, MessageCircle, MapPin, Send, Loader2, AlertCircle, CheckCircle, Info } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-
-const mockProfessors = [
-  {
-    id: 1,
-    name: "Dr. Sarah Chen",
-    department: "Computer Science",
-    college: "College of Engineering",
-    title: "Professor of Machine Learning",
-    image: "/placeholder.svg?height=64&width=64",
-    specialties: ["AI", "Machine Learning", "Agricultural Technology"],
-    bio: "Leading research in AI applications for sustainable agriculture and precision farming at UC Davis.",
-    office: "Kemper Hall 3053",
-    email: "aadigupt@gmail.com",
-  },
-  {
-    id: 2,
-    name: "Dr. Michael Rodriguez",
-    department: "Plant Sciences",
-    college: "College of Agricultural & Environmental Sciences",
-    title: "Associate Professor of Plant Biotechnology",
-    image: "/placeholder.svg?height=64&width=64",
-    specialties: ["Plant Genetics", "CRISPR", "Sustainable Agriculture"],
-    bio: "Pioneering gene editing research for drought-resistant crops and sustainable farming practices.",
-    office: "Plant & Environmental Sciences 2240",
-    email: "aadigupt@gmail.com",
-  },
-  {
-    id: 3,
-    name: "Dr. Emily Johnson",
-    department: "Psychology",
-    college: "College of Letters & Science",
-    title: "Professor of Cognitive Psychology",
-    image: "/placeholder.svg?height=64&width=64",
-    specialties: ["Cognitive Science", "Learning Psychology", "Educational Research"],
-    bio: "Researching human learning processes and their applications in educational technology.",
-    office: "Social Sciences & Humanities 3210",
-    email: "aadigupt@gmail.com",
-  },
-  {
-    id: 4,
-    name: "Dr. James Wilson",
-    department: "Veterinary Medicine",
-    college: "School of Veterinary Medicine",
-    title: "Professor of Animal Health",
-    image: "/placeholder.svg?height=64&width=64",
-    specialties: ["Animal Health", "Veterinary Research", "One Health"],
-    bio: "Leading veterinary research in animal health and zoonotic disease prevention.",
-    office: "Veterinary Medicine Teaching Hospital",
-    email: "aadigupt@gmail.com",
-  },
-]
-
-type Professor = (typeof mockProfessors)[0]
+import { Professor, searchProfessors, saveMessage } from "@/lib/database"
+import { useAuth } from "@/hooks/useAuth"
 
 export default function DashboardPage() {
+  const { user } = useAuth()
   const [searchTerm, setSearchTerm] = useState("")
   const [selectedDepartment, setSelectedDepartment] = useState("")
-  const [filteredProfessors, setFilteredProfessors] = useState(mockProfessors)
+  const [filteredProfessors, setFilteredProfessors] = useState<Professor[]>([])
+  const [isLoading, setIsLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
 
   // Messaging state
   const [isMessageDialogOpen, setIsMessageDialogOpen] = useState(false)
@@ -106,23 +58,36 @@ export default function DashboardPage() {
     "Environmental Science",
   ]
 
-  const handleSearch = () => {
-    let filtered = mockProfessors
+  // Load initial data
+  useEffect(() => {
+    loadProfessors()
+  }, [])
 
-    if (searchTerm) {
-      filtered = filtered.filter(
-        (prof) =>
-          prof.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-          prof.specialties.some((specialty) => specialty.toLowerCase().includes(searchTerm.toLowerCase())) ||
-          prof.department.toLowerCase().includes(searchTerm.toLowerCase()),
-      )
+  const loadProfessors = async () => {
+    try {
+      setIsLoading(true)
+      setError(null)
+      const professors = await searchProfessors()
+      setFilteredProfessors(professors)
+    } catch (err) {
+      setError("Failed to load professors")
+      console.error("Error loading professors:", err)
+    } finally {
+      setIsLoading(false)
     }
+  }
 
-    if (selectedDepartment) {
-      filtered = filtered.filter((prof) => prof.department === selectedDepartment)
+  const handleSearch = async () => {
+    try {
+      setIsLoading(true)
+      const professors = await searchProfessors(searchTerm, selectedDepartment)
+      setFilteredProfessors(professors)
+    } catch (err) {
+      setError("Failed to search professors")
+      console.error("Error searching professors:", err)
+    } finally {
+      setIsLoading(false)
     }
-
-    setFilteredProfessors(filtered)
   }
 
   const handleConnectClick = (professor: Professor, e: React.MouseEvent) => {
@@ -139,7 +104,7 @@ export default function DashboardPage() {
   }
 
   const handleSendMessage = async () => {
-    if (!selectedProfessor || !messageSubject.trim() || !messageContent.trim()) {
+    if (!selectedProfessor || !messageSubject.trim() || !messageContent.trim() || !user) {
       return
     }
 
@@ -147,7 +112,16 @@ export default function DashboardPage() {
     setSendError(null)
 
     try {
-      // Send email to aadigupt@gmail.com
+      // Save message to database
+      await saveMessage({
+        fromUserId: user.uid,
+        toProfessorId: selectedProfessor.id!,
+        subject: messageSubject,
+        content: messageContent,
+        status: "sent"
+      })
+
+      // Also send email (existing functionality)
       const response = await fetch("/api/send-message", {
         method: "POST",
         headers: {
@@ -195,6 +169,17 @@ export default function DashboardPage() {
     setEmailNote(null)
   }
 
+  if (isLoading && filteredProfessors.length === 0) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4" />
+          <p>Loading professors...</p>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="container mx-auto px-4 py-8">
@@ -229,13 +214,25 @@ export default function DashboardPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <Button onClick={handleSearch} className="px-8 bg-blue-900 hover:bg-blue-800">
-                <Search className="h-4 w-4 mr-2" />
+              <Button onClick={handleSearch} className="px-8 bg-blue-900 hover:bg-blue-800" disabled={isLoading}>
+                {isLoading ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Search className="h-4 w-4 mr-2" />
+                )}
                 Search
               </Button>
             </div>
           </CardContent>
         </Card>
+
+        {/* Error Alert */}
+        {error && (
+          <Alert variant="destructive" className="mb-6">
+            <AlertCircle className="h-4 w-4" />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        )}
 
         {/* Professor Results */}
         <div className="grid gap-6">
@@ -302,7 +299,7 @@ export default function DashboardPage() {
           ))}
         </div>
 
-        {filteredProfessors.length === 0 && (
+        {filteredProfessors.length === 0 && !isLoading && (
           <Card className="border-blue-200">
             <CardContent className="text-center py-16">
               <div className="text-6xl mb-4">🔍</div>
@@ -311,145 +308,145 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
         )}
-      </div>
 
-      {/* Message Dialog */}
-      <Dialog open={isMessageDialogOpen} onOpenChange={closeMessageDialog}>
-        <DialogContent className="sm:max-w-[500px]">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-blue-900">
-              <MessageCircle className="h-5 w-5" />
-              Connect with {selectedProfessor?.name}
-            </DialogTitle>
-            <DialogDescription>
-              Send a message to {selectedProfessor?.name} in the {selectedProfessor?.department} department.
-            </DialogDescription>
-          </DialogHeader>
+        {/* Message Dialog */}
+        <Dialog open={isMessageDialogOpen} onOpenChange={closeMessageDialog}>
+          <DialogContent className="sm:max-w-[500px]">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2 text-blue-900">
+                <MessageCircle className="h-5 w-5" />
+                Connect with {selectedProfessor?.name}
+              </DialogTitle>
+              <DialogDescription>
+                Send a message to {selectedProfessor?.name} in the {selectedProfessor?.department} department.
+              </DialogDescription>
+            </DialogHeader>
 
-          {messageSent ? (
-            <div className="py-8 text-center">
-              <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <CheckCircle className="h-8 w-8 text-green-600" />
-              </div>
-              <h3 className="text-lg font-semibold text-green-800 mb-2">Message Sent Successfully! 📧</h3>
-              <p className="text-gray-600 mb-2">
-                Your message for {selectedProfessor?.name} has been delivered successfully.
-              </p>
-              {emailMethod === "resend" && emailNote && (
-                <Alert className="mt-4">
-                  <Info className="h-4 w-4" />
-                  <AlertDescription className="text-left">
-                    <strong>Email Routing:</strong> {emailNote}
-                    <br />
-                    <br />
-                    The email includes all professor details and your message. To enable direct delivery to professors,
-                    verify a domain at resend.com/domains.
-                  </AlertDescription>
-                </Alert>
-              )}
-              {emailMethod === "fallback" && (
-                <Alert className="mt-4">
-                  <Info className="h-4 w-4" />
-                  <AlertDescription className="text-left">
-                    <strong>Note:</strong> Email was logged successfully. To enable actual email delivery, configure the
-                    RESEND_API_KEY environment variable.
-                  </AlertDescription>
-                </Alert>
-              )}
-            </div>
-          ) : (
-            <div className="space-y-4">
-              {/* Error Alert */}
-              {sendError && (
-                <Alert variant="destructive">
-                  <AlertCircle className="h-4 w-4" />
-                  <AlertDescription>{sendError}</AlertDescription>
-                </Alert>
-              )}
-
-              {/* Professor Info */}
-              <div className="flex items-center gap-3 p-3 bg-blue-50 rounded-lg border border-blue-200">
-                <Avatar className="h-12 w-12">
-                  <AvatarImage src={selectedProfessor?.image || "/placeholder.svg"} alt={selectedProfessor?.name} />
-                  <AvatarFallback className="bg-blue-100 text-blue-900">
-                    {selectedProfessor?.name
-                      .split(" ")
-                      .map((n) => n[0])
-                      .join("")}
-                  </AvatarFallback>
-                </Avatar>
-                <div>
-                  <p className="font-semibold text-blue-900">{selectedProfessor?.name}</p>
-                  <p className="text-sm text-blue-700">{selectedProfessor?.title}</p>
-                  <p className="text-xs text-gray-600">Message will be routed appropriately</p>
+            {messageSent ? (
+              <div className="py-8 text-center">
+                <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <CheckCircle className="h-8 w-8 text-green-600" />
                 </div>
-              </div>
-
-              {/* Message Form */}
-              <div className="space-y-4">
-                <div>
-                  <Label htmlFor="subject" className="text-sm font-medium text-gray-700">
-                    Subject
-                  </Label>
-                  <Input
-                    id="subject"
-                    placeholder="e.g., Research opportunity inquiry, Course question..."
-                    value={messageSubject}
-                    onChange={(e) => setMessageSubject(e.target.value)}
-                    className="mt-1 border-blue-200 focus:border-blue-500"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="message" className="text-sm font-medium text-gray-700">
-                    Message
-                  </Label>
-                  <Textarea
-                    id="message"
-                    placeholder="Write your message here... Be specific about your interests, background, and what you hope to discuss."
-                    value={messageContent}
-                    onChange={(e) => setMessageContent(e.target.value)}
-                    rows={6}
-                    className="mt-1 border-blue-200 focus:border-blue-500"
-                  />
-                </div>
-
-                <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
-                  <p className="text-sm text-yellow-800">
-                    <strong>Tip:</strong> Include your year, major, and specific interests to help the professor
-                    understand your background and goals.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {!messageSent && (
-            <DialogFooter className="gap-2">
-              <Button variant="outline" onClick={closeMessageDialog} disabled={isSending}>
-                Cancel
-              </Button>
-              <Button
-                onClick={handleSendMessage}
-                disabled={!messageSubject.trim() || !messageContent.trim() || isSending}
-                className="bg-blue-900 hover:bg-blue-800"
-              >
-                {isSending ? (
-                  <>
-                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    Sending Message...
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-4 w-4 mr-2" />
-                    Send Message
-                  </>
+                <h3 className="text-lg font-semibold text-green-800 mb-2">Message Sent Successfully! 📧</h3>
+                <p className="text-gray-600 mb-2">
+                  Your message for {selectedProfessor?.name} has been delivered successfully.
+                </p>
+                {emailMethod === "resend" && emailNote && (
+                  <Alert className="mt-4">
+                    <Info className="h-4 w-4" />
+                    <AlertDescription className="text-left">
+                      <strong>Email Routing:</strong> {emailNote}
+                      <br />
+                      <br />
+                      The email includes all professor details and your message. To enable direct delivery to professors,
+                      verify a domain at resend.com/domains.
+                    </AlertDescription>
+                  </Alert>
                 )}
-              </Button>
-            </DialogFooter>
-          )}
-        </DialogContent>
-      </Dialog>
+                {emailMethod === "fallback" && (
+                  <Alert className="mt-4">
+                    <Info className="h-4 w-4" />
+                    <AlertDescription className="text-left">
+                      <strong>Note:</strong> Email was logged successfully. To enable actual email delivery, configure the
+                      RESEND_API_KEY environment variable.
+                    </AlertDescription>
+                  </Alert>
+                )}
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {/* Error Alert */}
+                {sendError && (
+                  <Alert variant="destructive">
+                    <AlertCircle className="h-4 w-4" />
+                    <AlertDescription>{sendError}</AlertDescription>
+                  </Alert>
+                )}
+
+                {/* Professor Info */}
+                <div className="flex items-center gap-3 p-3 bg-blue-50 rounded-lg border border-blue-200">
+                  <Avatar className="h-12 w-12">
+                    <AvatarImage src={selectedProfessor?.image || "/placeholder.svg"} alt={selectedProfessor?.name} />
+                    <AvatarFallback className="bg-blue-100 text-blue-900">
+                      {selectedProfessor?.name
+                        .split(" ")
+                        .map((n) => n[0])
+                        .join("")}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div>
+                    <p className="font-semibold text-blue-900">{selectedProfessor?.name}</p>
+                    <p className="text-sm text-blue-700">{selectedProfessor?.title}</p>
+                    <p className="text-xs text-gray-600">Message will be routed appropriately</p>
+                  </div>
+                </div>
+
+                {/* Message Form */}
+                <div className="space-y-4">
+                  <div>
+                    <Label htmlFor="subject" className="text-sm font-medium text-gray-700">
+                      Subject
+                    </Label>
+                    <Input
+                      id="subject"
+                      placeholder="e.g., Research opportunity inquiry, Course question..."
+                      value={messageSubject}
+                      onChange={(e) => setMessageSubject(e.target.value)}
+                      className="mt-1 border-blue-200 focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="message" className="text-sm font-medium text-gray-700">
+                      Message
+                    </Label>
+                    <Textarea
+                      id="message"
+                      placeholder="Write your message here... Be specific about your interests, background, and what you hope to discuss."
+                      value={messageContent}
+                      onChange={(e) => setMessageContent(e.target.value)}
+                      rows={6}
+                      className="mt-1 border-blue-200 focus:border-blue-500"
+                    />
+                  </div>
+
+                  <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
+                    <p className="text-sm text-yellow-800">
+                      <strong>Tip:</strong> Include your year, major, and specific interests to help the professor
+                      understand your background and goals.
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {!messageSent && (
+              <DialogFooter className="gap-2">
+                <Button variant="outline" onClick={closeMessageDialog} disabled={isSending}>
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleSendMessage}
+                  disabled={!messageSubject.trim() || !messageContent.trim() || isSending}
+                  className="bg-blue-900 hover:bg-blue-800"
+                >
+                  {isSending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Sending Message...
+                    </>
+                  ) : (
+                    <>
+                      <Send className="h-4 w-4 mr-2" />
+                      Send Message
+                    </>
+                  )}
+                </Button>
+              </DialogFooter>
+            )}
+          </DialogContent>
+        </Dialog>
+      </div>
     </div>
   )
 }

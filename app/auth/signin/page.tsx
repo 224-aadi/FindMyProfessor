@@ -11,7 +11,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Label } from "@/components/ui/label"
 import { Checkbox } from "@/components/ui/checkbox"
 import { GraduationCap, Loader2 } from "lucide-react"
-import { signIn } from "@/lib/auth"
+import { signInWithFirebase } from "@/lib/firebase-auth"
 
 export default function SignInPage() {
   const router = useRouter()
@@ -27,8 +27,8 @@ export default function SignInPage() {
     setError("")
 
     try {
-      // Call the signIn function from our auth library
-      const result = await signIn({ email, password, rememberMe })
+      // Call the Firebase sign in function
+      const result = await signInWithFirebase({ email, password })
 
       if (result.success) {
         // Redirect to dashboard on successful login
