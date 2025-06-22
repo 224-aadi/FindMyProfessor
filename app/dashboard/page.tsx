@@ -128,7 +128,7 @@ export default function DashboardPage() {
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          to: "aadigupt@gmail.com",
+          to: selectedProfessor.email,
           professorName: selectedProfessor.name,
           professorDepartment: selectedProfessor.department,
           subject: messageSubject,
