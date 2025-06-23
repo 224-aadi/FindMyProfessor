@@ -2,7 +2,7 @@
 
 import type React from "react"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -15,39 +15,17 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { GraduationCap, Edit, Save, X, Plus, Loader2 } from "lucide-react"
 import { useAuth } from "@/hooks/useAuth"
 import ProtectedRoute from "@/components/ProtectedRoute"
+import { getUserProfile, saveUserProfile, type UserProfile } from "@/lib/database"
 
 export default function ProfilePage() {
   const { user } = useAuth()
   const [isEditing, setIsEditing] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
+  const [isLoadingProfile, setIsLoadingProfile] = useState(true)
   const [error, setError] = useState("")
 
-  // Mock profile data - in a real app, this would come from your database
-  const [profileData, setProfileData] = useState({
-    // Basic Info
-    major: "Computer Science",
-    year: "Junior",
-    gpa: "3.75",
-    
-    // Academic Interests
-    researchInterests: ["Machine Learning", "Artificial Intelligence", "Computer Vision"],
-    courses: ["CS 161", "MAT 21C", "ECS 36A"],
-    skills: ["Python", "JavaScript", "React", "Statistics"],
-    
-    // Goals
-    careerGoals: "I want to pursue a career in AI research and development, potentially in academia or industry research labs.",
-    researchGoals: "I'm interested in exploring computer vision applications for autonomous systems and medical imaging.",
-    
-    // Additional Info
-    previousResearch: "Worked on a computer vision project for autonomous vehicle detection during my sophomore year.",
-    relevantExperience: "Software engineering internship at a tech startup, TA for CS 10.",
-    languages: ["English", "Spanish"],
-    
-    // Preferences
-    preferredDepartments: ["Computer Science", "Engineering"],
-    locationPreference: "on-campus",
-    timeCommitment: "10-15",
-  })
+  // Profile data from database
+  const [profileData, setProfileData] = useState<UserProfile | null>(null)
 
   // Temporary input states for editing
   const [tempInterest, setTempInterest] = useState("")
@@ -63,33 +41,91 @@ export default function ProfilePage() {
     "Agriculture", "Veterinary Medicine", "Medicine", "Law", "Education"
   ]
 
-  const addItem = (field: keyof typeof profileData, value: string) => {
+  // Fetch user profile from database
+  useEffect(() => {
+    const fetchProfile = async () => {
+      if (!user?.uid) return
+      
+      try {
+        setIsLoadingProfile(true)
+        const profile = await getUserProfile(user.uid)
+        
+        if (profile) {
+          setProfileData(profile)
+        } else {
+          // Create default profile structure if none exists
+          setProfileData({
+            userId: user.uid,
+            name: user.displayName || "",
+            email: user.email || "",
+            major: "",
+            year: "",
+            gpa: "",
+            researchInterests: [],
+            courses: [],
+            skills: [],
+            careerGoals: "",
+            researchGoals: "",
+            previousResearch: "",
+            relevantExperience: "",
+            languages: [],
+            preferredDepartments: [],
+            locationPreference: "no-preference",
+            timeCommitment: "10-15",
+            profileComplete: false
+          })
+        }
+      } catch (err) {
+        console.error("Error fetching profile:", err)
+        setError("Failed to load profile")
+      } finally {
+        setIsLoadingProfile(false)
+      }
+    }
+
+    fetchProfile()
+  }, [user?.uid])
+
+  const addItem = (field: keyof UserProfile, value: string) => {
+    if (!profileData) return
+    
     if (value.trim() && !profileData[field].includes(value.trim())) {
-      setProfileData(prev => ({
+      setProfileData(prev => prev ? ({
         ...prev,
         [field]: [...prev[field], value.trim()]
-      }))
+      }) : null)
     }
   }
 
-  const removeItem = (field: keyof typeof profileData, index: number) => {
-    setProfileData(prev => ({
+  const removeItem = (field: keyof UserProfile, index: number) => {
+    if (!profileData) return
+    
+    setProfileData(prev => prev ? ({
       ...prev,
       [field]: prev[field].filter((_: any, i: number) => i !== index)
-    }))
+    }) : null)
   }
 
   const handleSave = async () => {
+    if (!profileData || !user?.uid) return
+    
     setIsLoading(true)
     setError("")
 
     try {
-      // Here you would save the profile data to your database
-      console.log("Saving profile data:", profileData)
-      
-      // Simulate API call
-      await new Promise(resolve => setTimeout(resolve, 1000))
-      
+      // Clean undefined optional fields before saving
+      const cleanProfileData = {
+        ...profileData,
+        gpa: profileData.gpa || "",
+        careerGoals: profileData.careerGoals || "",
+        researchGoals: profileData.researchGoals || "",
+        previousResearch: profileData.previousResearch || "",
+        relevantExperience: profileData.relevantExperience || "",
+        languages: profileData.languages || [],
+        profileComplete: true
+      }
+
+      await saveUserProfile(cleanProfileData)
       setIsEditing(false)
     } catch (err) {
       setError("Failed to save profile")
@@ -97,6 +133,34 @@ export default function ProfilePage() {
     } finally {
       setIsLoading(false)
     }
+  }
+
+  // Show loading state while fetching profile
+  if (isLoadingProfile) {
+    return (
+      <ProtectedRoute>
+        <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+          <div className="text-center">
+            <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4" />
+            <p>Loading profile...</p>
+          </div>
+        </div>
+      </ProtectedRoute>
+    )
+  }
+
+  // Show error state if profile failed to load
+  if (!profileData) {
+    return (
+      <ProtectedRoute>
+        <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+          <div className="text-center">
+            <p className="text-red-600 mb-4">Failed to load profile</p>
+            <Button onClick={() => window.location.reload()}>Retry</Button>
+          </div>
+        </div>
+      </ProtectedRoute>
+    )
   }
 
   return (
@@ -185,17 +249,17 @@ export default function ProfilePage() {
                       {isEditing ? (
                         <Input
                           value={profileData.major}
-                          onChange={(e) => setProfileData(prev => ({ ...prev, major: e.target.value }))}
+                          onChange={(e) => setProfileData(prev => prev ? ({ ...prev, major: e.target.value }) : null)}
                           className="mt-1"
                         />
                       ) : (
-                        <p className="text-sm text-gray-600 mt-1">{profileData.major}</p>
+                        <p className="text-sm text-gray-600 mt-1">{profileData.major || "Not set"}</p>
                       )}
                     </div>
                     <div>
                       <Label>Academic Year</Label>
                       {isEditing ? (
-                        <Select value={profileData.year} onValueChange={(value) => setProfileData(prev => ({ ...prev, year: value }))}>
+                        <Select value={profileData.year} onValueChange={(value) => setProfileData(prev => prev ? ({ ...prev, year: value }) : null)}>
                           <SelectTrigger className="mt-1">
                             <SelectValue />
                           </SelectTrigger>
@@ -206,7 +270,7 @@ export default function ProfilePage() {
                           </SelectContent>
                         </Select>
                       ) : (
-                        <p className="text-sm text-gray-600 mt-1">{profileData.year}</p>
+                        <p className="text-sm text-gray-600 mt-1">{profileData.year || "Not set"}</p>
                       )}
                     </div>
                     <div>
@@ -217,12 +281,12 @@ export default function ProfilePage() {
                           step="0.01"
                           min="0"
                           max="4"
-                          value={profileData.gpa}
-                          onChange={(e) => setProfileData(prev => ({ ...prev, gpa: e.target.value }))}
+                          value={profileData.gpa || ""}
+                          onChange={(e) => setProfileData(prev => prev ? ({ ...prev, gpa: e.target.value }) : null)}
                           className="mt-1"
                         />
                       ) : (
-                        <p className="text-sm text-gray-600 mt-1">{profileData.gpa}</p>
+                        <p className="text-sm text-gray-600 mt-1">{profileData.gpa || "Not set"}</p>
                       )}
                     </div>
                   </CardContent>
@@ -238,7 +302,7 @@ export default function ProfilePage() {
                     <div className="grid grid-cols-2 gap-4">
                       <div className="text-center p-4 bg-blue-50 rounded-lg">
                         <div className="text-2xl font-bold text-blue-600">{profileData.researchInterests.length}</div>
-                        <div className="text-sm text-gray-600">Research Interests</div>
+                        <div className="text-sm text-gray-600">Areas of Interest</div>
                       </div>
                       <div className="text-center p-4 bg-green-50 rounded-lg">
                         <div className="text-2xl font-bold text-green-600">{profileData.courses.length}</div>
@@ -263,16 +327,16 @@ export default function ProfilePage() {
               <Card>
                 <CardHeader>
                   <CardTitle>Academic Information</CardTitle>
-                  <CardDescription>Your research interests, courses, and skills</CardDescription>
+                  <CardDescription>Your interests, courses, and skills</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
-                  {/* Research Interests */}
+                  {/* Areas of Interest */}
                   <div>
-                    <Label>Research Interests</Label>
+                    <Label>Areas of Interest</Label>
                     {isEditing && (
                       <div className="flex gap-2 mt-2">
                         <Input
-                          placeholder="Add research interest"
+                          placeholder="Add area of interest (e.g., Machine Learning, Art History, etc.)"
                           value={tempInterest}
                           onChange={(e) => setTempInterest(e.target.value)}
                           onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addItem('researchInterests', tempInterest), setTempInterest(''))}
@@ -307,7 +371,7 @@ export default function ProfilePage() {
                     {isEditing && (
                       <div className="flex gap-2 mt-2">
                         <Input
-                          placeholder="Add course"
+                          placeholder="Add course (e.g., CS 161, MAT 21C)"
                           value={tempCourse}
                           onChange={(e) => setTempCourse(e.target.value)}
                           onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addItem('courses', tempCourse), setTempCourse(''))}
@@ -338,11 +402,11 @@ export default function ProfilePage() {
 
                   {/* Skills */}
                   <div>
-                    <Label>Technical Skills</Label>
+                    <Label>Skills & Competencies</Label>
                     {isEditing && (
                       <div className="flex gap-2 mt-2">
                         <Input
-                          placeholder="Add skill"
+                          placeholder="Add skill (e.g., Python, Writing, Lab Techniques)"
                           value={tempSkill}
                           onChange={(e) => setTempSkill(e.target.value)}
                           onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addItem('skills', tempSkill), setTempSkill(''))}
@@ -386,55 +450,59 @@ export default function ProfilePage() {
                     <Label>Career Goals</Label>
                     {isEditing ? (
                       <Textarea
-                        value={profileData.careerGoals}
-                        onChange={(e) => setProfileData(prev => ({ ...prev, careerGoals: e.target.value }))}
+                        value={profileData.careerGoals || ""}
+                        onChange={(e) => setProfileData(prev => prev ? ({ ...prev, careerGoals: e.target.value }) : null)}
                         className="mt-2"
                         rows={3}
+                        placeholder="What are your career aspirations? (e.g., industry, academia, entrepreneurship, etc.)"
                       />
                     ) : (
-                      <p className="text-sm text-gray-600 mt-2">{profileData.careerGoals}</p>
+                      <p className="text-sm text-gray-600 mt-2">{profileData.careerGoals || "Not set"}</p>
                     )}
                   </div>
 
                   <div>
-                    <Label>Research Goals</Label>
+                    <Label>Academic Goals</Label>
                     {isEditing ? (
                       <Textarea
-                        value={profileData.researchGoals}
-                        onChange={(e) => setProfileData(prev => ({ ...prev, researchGoals: e.target.value }))}
+                        value={profileData.researchGoals || ""}
+                        onChange={(e) => setProfileData(prev => prev ? ({ ...prev, researchGoals: e.target.value }) : null)}
                         className="mt-2"
                         rows={3}
+                        placeholder="What are your academic goals? (e.g., specific projects, learning objectives, etc.)"
                       />
                     ) : (
-                      <p className="text-sm text-gray-600 mt-2">{profileData.researchGoals}</p>
+                      <p className="text-sm text-gray-600 mt-2">{profileData.researchGoals || "Not set"}</p>
                     )}
                   </div>
 
                   <div>
-                    <Label>Previous Research Experience</Label>
+                    <Label>Previous Experience</Label>
                     {isEditing ? (
                       <Textarea
-                        value={profileData.previousResearch}
-                        onChange={(e) => setProfileData(prev => ({ ...prev, previousResearch: e.target.value }))}
+                        value={profileData.previousResearch || ""}
+                        onChange={(e) => setProfileData(prev => prev ? ({ ...prev, previousResearch: e.target.value }) : null)}
                         className="mt-2"
                         rows={3}
+                        placeholder="Describe any relevant experience (projects, internships, coursework, etc.)"
                       />
                     ) : (
-                      <p className="text-sm text-gray-600 mt-2">{profileData.previousResearch}</p>
+                      <p className="text-sm text-gray-600 mt-2">{profileData.previousResearch || "Not set"}</p>
                     )}
                   </div>
 
                   <div>
-                    <Label>Relevant Experience</Label>
+                    <Label>Additional Experience</Label>
                     {isEditing ? (
                       <Textarea
-                        value={profileData.relevantExperience}
-                        onChange={(e) => setProfileData(prev => ({ ...prev, relevantExperience: e.target.value }))}
+                        value={profileData.relevantExperience || ""}
+                        onChange={(e) => setProfileData(prev => prev ? ({ ...prev, relevantExperience: e.target.value }) : null)}
                         className="mt-2"
                         rows={3}
+                        placeholder="Any other relevant experience or activities (clubs, volunteering, etc.)"
                       />
                     ) : (
-                      <p className="text-sm text-gray-600 mt-2">{profileData.relevantExperience}</p>
+                      <p className="text-sm text-gray-600 mt-2">{profileData.relevantExperience || "Not set"}</p>
                     )}
                   </div>
                 </CardContent>
@@ -446,7 +514,7 @@ export default function ProfilePage() {
               <Card>
                 <CardHeader>
                   <CardTitle>Preferences</CardTitle>
-                  <CardDescription>Your research preferences and requirements</CardDescription>
+                  <CardDescription>Your preferences for connecting with professors</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-6">
                   {/* Preferred Departments */}
@@ -490,23 +558,23 @@ export default function ProfilePage() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label>Location Preference</Label>
+                      <Label>Meeting Preference</Label>
                       {isEditing ? (
-                        <Select value={profileData.locationPreference} onValueChange={(value) => setProfileData(prev => ({ ...prev, locationPreference: value }))}>
+                        <Select value={profileData.locationPreference} onValueChange={(value) => setProfileData(prev => prev ? ({ ...prev, locationPreference: value as any }) : null)}>
                           <SelectTrigger className="mt-2">
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="on-campus">On-campus research</SelectItem>
-                            <SelectItem value="remote">Remote/Online research</SelectItem>
+                            <SelectItem value="on-campus">On-campus meetings</SelectItem>
+                            <SelectItem value="remote">Remote/Online meetings</SelectItem>
                             <SelectItem value="hybrid">Hybrid (both)</SelectItem>
                             <SelectItem value="no-preference">No preference</SelectItem>
                           </SelectContent>
                         </Select>
                       ) : (
                         <p className="text-sm text-gray-600 mt-2">
-                          {profileData.locationPreference === "on-campus" && "On-campus research"}
-                          {profileData.locationPreference === "remote" && "Remote/Online research"}
+                          {profileData.locationPreference === "on-campus" && "On-campus meetings"}
+                          {profileData.locationPreference === "remote" && "Remote/Online meetings"}
                           {profileData.locationPreference === "hybrid" && "Hybrid (both)"}
                           {profileData.locationPreference === "no-preference" && "No preference"}
                         </p>
@@ -515,7 +583,7 @@ export default function ProfilePage() {
                     <div>
                       <Label>Time Commitment</Label>
                       {isEditing ? (
-                        <Select value={profileData.timeCommitment} onValueChange={(value) => setProfileData(prev => ({ ...prev, timeCommitment: value }))}>
+                        <Select value={profileData.timeCommitment} onValueChange={(value) => setProfileData(prev => prev ? ({ ...prev, timeCommitment: value as any }) : null)}>
                           <SelectTrigger className="mt-2">
                             <SelectValue />
                           </SelectTrigger>

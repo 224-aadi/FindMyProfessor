@@ -22,16 +22,19 @@ import {
 import { Label } from "@/components/ui/label"
 import { Search, MessageCircle, MapPin, Send, Loader2, AlertCircle, CheckCircle, Info } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Professor, searchProfessors, saveMessage } from "@/lib/database"
+import { Professor, searchProfessors, saveMessage, getUserProfile } from "@/lib/database"
 import { useAuth } from "@/hooks/useAuth"
+import { useRouter } from "next/navigation"
 
 export default function DashboardPage() {
   const { user } = useAuth()
+  const router = useRouter()
   const [searchTerm, setSearchTerm] = useState("")
-  const [selectedDepartment, setSelectedDepartment] = useState("")
+  const [selectedDepartment, setSelectedDepartment] = useState("all")
   const [filteredProfessors, setFilteredProfessors] = useState<Professor[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [isCheckingProfile, setIsCheckingProfile] = useState(true)
 
   // Messaging state
   const [isMessageDialogOpen, setIsMessageDialogOpen] = useState(false)
@@ -58,10 +61,32 @@ export default function DashboardPage() {
     "Environmental Science",
   ]
 
-  // Load initial data
+  // Check if user has completed profile
   useEffect(() => {
-    loadProfessors()
-  }, [])
+    const checkProfile = async () => {
+      if (!user?.uid) return
+      
+      try {
+        setIsCheckingProfile(true)
+        const profile = await getUserProfile(user.uid)
+        
+        // If no profile exists or profile is not complete, redirect to profile setup
+        if (!profile || !profile.profileComplete) {
+          router.push("/profile/setup")
+          return
+        }
+        
+        // Profile is complete, load professors
+        loadProfessors()
+      } catch (err) {
+        console.error("Error checking profile:", err)
+        setError("Failed to check profile")
+        setIsCheckingProfile(false)
+      }
+    }
+
+    checkProfile()
+  }, [user?.uid, router])
 
   const loadProfessors = async () => {
     try {
@@ -74,13 +99,16 @@ export default function DashboardPage() {
       console.error("Error loading professors:", err)
     } finally {
       setIsLoading(false)
+      setIsCheckingProfile(false)
     }
   }
 
   const handleSearch = async () => {
     try {
       setIsLoading(true)
-      const professors = await searchProfessors(searchTerm, selectedDepartment)
+      // Pass undefined for department if "all" is selected
+      const departmentFilter = selectedDepartment === "all" ? undefined : selectedDepartment
+      const professors = await searchProfessors(searchTerm, departmentFilter)
       setFilteredProfessors(professors)
     } catch (err) {
       setError("Failed to search professors")
@@ -169,12 +197,13 @@ export default function DashboardPage() {
     setEmailNote(null)
   }
 
-  if (isLoading && filteredProfessors.length === 0) {
+  // Show loading state while checking profile or loading professors
+  if (isCheckingProfile || (isLoading && filteredProfessors.length === 0)) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center">
         <div className="text-center">
           <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4" />
-          <p>Loading professors...</p>
+          <p>{isCheckingProfile ? "Checking profile..." : "Loading professors..."}</p>
         </div>
       </div>
     )
@@ -198,29 +227,34 @@ export default function DashboardPage() {
                   placeholder="Search by name, department, or research area..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="border-blue-200 focus:border-blue-500"
+                  onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
                 />
               </div>
-              <Select value={selectedDepartment} onValueChange={setSelectedDepartment}>
-                <SelectTrigger className="w-64 border-blue-200">
-                  <SelectValue placeholder="Select Department" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Departments</SelectItem>
-                  {departments.map((dept) => (
-                    <SelectItem key={dept} value={dept}>
-                      {dept}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Button onClick={handleSearch} className="px-8 bg-blue-900 hover:bg-blue-800" disabled={isLoading}>
+              <div className="w-48">
+                <Select value={selectedDepartment} onValueChange={setSelectedDepartment}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="All Departments" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Departments</SelectItem>
+                    {departments.map((dept) => (
+                      <SelectItem key={dept} value={dept}>{dept}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button onClick={handleSearch} disabled={isLoading}>
                 {isLoading ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Searching...
+                  </>
                 ) : (
-                  <Search className="h-4 w-4 mr-2" />
+                  <>
+                    <Search className="mr-2 h-4 w-4" />
+                    Search
+                  </>
                 )}
-                Search
               </Button>
             </div>
           </CardContent>
@@ -228,225 +262,182 @@ export default function DashboardPage() {
 
         {/* Error Alert */}
         {error && (
-          <Alert variant="destructive" className="mb-6">
+          <Alert className="mb-6">
             <AlertCircle className="h-4 w-4" />
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
 
-        {/* Professor Results */}
-        <div className="grid gap-6">
+        {/* Professors Grid */}
+        <div className="space-y-4">
           {filteredProfessors.map((professor) => (
-            <Link key={professor.id} href={`/professors/${professor.id}`}>
-              <Card className="hover:shadow-lg transition-all duration-200 border-blue-100 hover:border-blue-300 cursor-pointer">
-                <CardContent className="p-6">
-                  <div className="flex items-start gap-6">
-                    <Avatar className="h-20 w-20 border-2 border-blue-200">
-                      <AvatarImage src={professor.image || "/placeholder.svg"} alt={professor.name} />
-                      <AvatarFallback className="bg-blue-100 text-blue-900 text-lg font-semibold">
-                        {professor.name
-                          .split(" ")
-                          .map((n) => n[0])
-                          .join("")}
+            <div key={professor.id} className="bg-white rounded-lg border border-gray-200 overflow-hidden hover:shadow-md transition-shadow">
+              <div className="p-6">
+                <div className="flex items-start gap-6">
+                  <Link href={`/professors/${professor.id}`}>
+                    <Avatar className="h-24 w-24 border cursor-pointer">
+                      <AvatarImage src={professor.image} alt={professor.name} />
+                      <AvatarFallback className="text-2xl bg-blue-50 text-blue-700">
+                        {professor.name.split(' ').map(n => n[0]).join('')}
                       </AvatarFallback>
                     </Avatar>
-
-                    <div className="flex-1">
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <h3 className="text-2xl font-bold text-blue-900 mb-1">{professor.name}</h3>
-                          <p className="text-gray-700 font-medium">{professor.title}</p>
-                          <p className="text-blue-700 font-medium">{professor.department}</p>
-                          <p className="text-sm text-gray-600">{professor.college}</p>
-
-                          <div className="flex items-center gap-3 mt-2">
-                            <div className="flex items-center gap-1 text-gray-500">
-                              <MapPin className="h-3 w-3" />
-                              <span className="text-xs">{professor.office}</span>
-                            </div>
-                          </div>
+                  </Link>
+                  <div className="flex-1">
+                    <Link href={`/professors/${professor.id}`}>
+                      <div className="cursor-pointer">
+                        <h2 className="text-xl font-bold text-blue-900 hover:text-blue-700">{professor.name}</h2>
+                        <p className="text-md text-gray-600">{professor.title}</p>
+                        <p className="text-md font-semibold text-blue-700">{professor.department}</p>
+                        <p className="text-sm text-gray-500">{professor.college}</p>
+                        <div className="flex items-center text-sm text-gray-500 mt-2">
+                          <MapPin className="h-4 w-4 mr-2 text-gray-400" />
+                          <span>{professor.office}</span>
                         </div>
+                        <p className="text-sm text-gray-700 mt-4 line-clamp-2">{professor.bio}</p>
                       </div>
+                    </Link>
+                    
+                    <div className="mt-4 flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-medium text-gray-600">Research Areas:</span>
+                      {(professor.researchInterests || professor.specialties).slice(0, 4).map((interest, index) => (
+                        <Badge key={index} variant="outline" className="font-normal border-blue-300 bg-blue-50 text-blue-800">
+                          {interest}
+                        </Badge>
+                      ))}
+                    </div>
 
-                      <p className="text-gray-700 mt-3 text-sm leading-relaxed">{professor.bio}</p>
-
-                      <div className="flex items-center gap-2 mt-4">
-                        <span className="text-sm font-medium text-gray-700">Research Areas:</span>
-                        <div className="flex gap-2 flex-wrap">
-                          {professor.specialties.map((specialty) => (
-                            <Badge key={specialty} variant="outline" className="text-xs border-blue-200 text-blue-700">
-                              {specialty}
-                            </Badge>
-                          ))}
-                        </div>
-                      </div>
-
-                      <div className="flex gap-3 mt-6">
-                        <Button
-                          size="sm"
-                          className="bg-blue-900 hover:bg-blue-800"
-                          onClick={(e) => handleConnectClick(professor, e)}
-                        >
-                          <MessageCircle className="h-4 w-4 mr-2" />
-                          Connect
-                        </Button>
-                      </div>
+                    <div className="mt-6">
+                      <Button 
+                        size="sm" 
+                        onClick={(e) => handleConnectClick(professor, e)}
+                        className="bg-blue-800 hover:bg-blue-900"
+                      >
+                        <MessageCircle className="h-4 w-4 mr-2" />
+                        Connect
+                      </Button>
                     </div>
                   </div>
-                </CardContent>
-              </Card>
-            </Link>
+                </div>
+              </div>
+            </div>
           ))}
         </div>
 
-        {filteredProfessors.length === 0 && !isLoading && (
-          <Card className="border-blue-200">
-            <CardContent className="text-center py-16">
-              <div className="text-6xl mb-4">🔍</div>
-              <p className="text-gray-500 text-xl mb-2">No faculty found matching your criteria</p>
-              <p className="text-gray-400">Try adjusting your search terms or explore different departments</p>
+        {/* No Results */}
+        {!isLoading && filteredProfessors.length === 0 && (
+          <Card className="text-center py-12">
+            <CardContent>
+              <Search className="h-12 w-12 text-gray-400 mx-auto mb-4" />
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">No professors found</h3>
+              <p className="text-gray-600 mb-4">
+                Try adjusting your search terms or department filter.
+              </p>
+              <Button onClick={() => {
+                setSearchTerm("")
+                setSelectedDepartment("all")
+                loadProfessors()
+              }}>
+                Clear Filters
+              </Button>
             </CardContent>
           </Card>
         )}
+      </div>
 
-        {/* Message Dialog */}
-        <Dialog open={isMessageDialogOpen} onOpenChange={closeMessageDialog}>
-          <DialogContent className="sm:max-w-[500px]">
-            <DialogHeader>
-              <DialogTitle className="flex items-center gap-2 text-blue-900">
-                <MessageCircle className="h-5 w-5" />
-                Connect with {selectedProfessor?.name}
-              </DialogTitle>
-              <DialogDescription>
-                Send a message to {selectedProfessor?.name} in the {selectedProfessor?.department} department.
-              </DialogDescription>
-            </DialogHeader>
+      {/* Message Dialog */}
+      <Dialog open={isMessageDialogOpen} onOpenChange={setIsMessageDialogOpen}>
+        <DialogContent className="max-w-2xl">
+          <DialogHeader>
+            <DialogTitle>Connect with {selectedProfessor?.name}</DialogTitle>
+            <DialogDescription>
+              Send a message to {selectedProfessor?.name} from {selectedProfessor?.department}
+            </DialogDescription>
+          </DialogHeader>
 
-            {messageSent ? (
-              <div className="py-8 text-center">
-                <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <CheckCircle className="h-8 w-8 text-green-600" />
-                </div>
-                <h3 className="text-lg font-semibold text-green-800 mb-2">Message Sent Successfully! 📧</h3>
-                <p className="text-gray-600 mb-2">
-                  Your message for {selectedProfessor?.name} has been delivered successfully.
-                </p>
-                {emailMethod === "resend" && emailNote && (
-                  <Alert className="mt-4">
-                    <Info className="h-4 w-4" />
-                    <AlertDescription className="text-left">
-                      <strong>Email Routing:</strong> {emailNote}
-                      <br />
-                      <br />
-                      The email includes all professor details and your message. To enable direct delivery to professors,
-                      verify a domain at resend.com/domains.
-                    </AlertDescription>
-                  </Alert>
-                )}
-                {emailMethod === "fallback" && (
-                  <Alert className="mt-4">
-                    <Info className="h-4 w-4" />
-                    <AlertDescription className="text-left">
-                      <strong>Note:</strong> Email was logged successfully. To enable actual email delivery, configure the
-                      RESEND_API_KEY environment variable.
-                    </AlertDescription>
-                  </Alert>
-                )}
+          {messageSent ? (
+            <div className="space-y-4">
+              <Alert>
+                <CheckCircle className="h-4 w-4" />
+                <AlertDescription>
+                  Message sent successfully! {emailMethod && `Sent via ${emailMethod}.`}
+                  {emailNote && <span className="block mt-1 text-sm">{emailNote}</span>}
+                </AlertDescription>
+              </Alert>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {sendError && (
+                <Alert variant="destructive">
+                  <AlertCircle className="h-4 w-4" />
+                  <AlertDescription>{sendError}</AlertDescription>
+                </Alert>
+              )}
+
+              <div className="space-y-2">
+                <Label htmlFor="subject">Subject</Label>
+                <Input
+                  id="subject"
+                  placeholder="Brief subject line..."
+                  value={messageSubject}
+                  onChange={(e) => setMessageSubject(e.target.value)}
+                />
               </div>
-            ) : (
-              <div className="space-y-4">
-                {/* Error Alert */}
-                {sendError && (
-                  <Alert variant="destructive">
-                    <AlertCircle className="h-4 w-4" />
-                    <AlertDescription>{sendError}</AlertDescription>
-                  </Alert>
-                )}
 
-                {/* Professor Info */}
-                <div className="flex items-center gap-3 p-3 bg-blue-50 rounded-lg border border-blue-200">
-                  <Avatar className="h-12 w-12">
-                    <AvatarImage src={selectedProfessor?.image || "/placeholder.svg"} alt={selectedProfessor?.name} />
-                    <AvatarFallback className="bg-blue-100 text-blue-900">
-                      {selectedProfessor?.name
-                        .split(" ")
-                        .map((n) => n[0])
-                        .join("")}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div>
-                    <p className="font-semibold text-blue-900">{selectedProfessor?.name}</p>
-                    <p className="text-sm text-blue-700">{selectedProfessor?.title}</p>
-                    <p className="text-xs text-gray-600">Message will be routed appropriately</p>
-                  </div>
-                </div>
+              <div className="space-y-2">
+                <Label htmlFor="message">Message</Label>
+                <Textarea
+                  id="message"
+                  placeholder="Introduce yourself and explain why you'd like to connect..."
+                  value={messageContent}
+                  onChange={(e) => setMessageContent(e.target.value)}
+                  rows={6}
+                />
+              </div>
 
-                {/* Message Form */}
-                <div className="space-y-4">
-                  <div>
-                    <Label htmlFor="subject" className="text-sm font-medium text-gray-700">
-                      Subject
-                    </Label>
-                    <Input
-                      id="subject"
-                      placeholder="e.g., Research opportunity inquiry, Course question..."
-                      value={messageSubject}
-                      onChange={(e) => setMessageSubject(e.target.value)}
-                      className="mt-1 border-blue-200 focus:border-blue-500"
-                    />
-                  </div>
-
-                  <div>
-                    <Label htmlFor="message" className="text-sm font-medium text-gray-700">
-                      Message
-                    </Label>
-                    <Textarea
-                      id="message"
-                      placeholder="Write your message here... Be specific about your interests, background, and what you hope to discuss."
-                      value={messageContent}
-                      onChange={(e) => setMessageContent(e.target.value)}
-                      rows={6}
-                      className="mt-1 border-blue-200 focus:border-blue-500"
-                    />
-                  </div>
-
-                  <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3">
-                    <p className="text-sm text-yellow-800">
-                      <strong>Tip:</strong> Include your year, major, and specific interests to help the professor
-                      understand your background and goals.
-                    </p>
+              <div className="bg-blue-50 p-4 rounded-lg">
+                <div className="flex items-start space-x-2">
+                  <Info className="h-4 w-4 text-blue-600 mt-0.5 flex-shrink-0" />
+                  <div className="text-sm text-blue-800">
+                    <p className="font-medium mb-1">Tips for a great message:</p>
+                    <ul className="space-y-1 text-xs">
+                      <li>• Introduce yourself and your academic background</li>
+                      <li>• Mention specific interests that align with their work</li>
+                      <li>• Be clear about what you're looking for (mentorship, research, etc.)</li>
+                      <li>• Keep it professional but friendly</li>
+                    </ul>
                   </div>
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
+          <DialogFooter>
             {!messageSent && (
-              <DialogFooter className="gap-2">
-                <Button variant="outline" onClick={closeMessageDialog} disabled={isSending}>
+              <>
+                <Button variant="outline" onClick={closeMessageDialog}>
                   Cancel
                 </Button>
-                <Button
-                  onClick={handleSendMessage}
+                <Button 
+                  onClick={handleSendMessage} 
                   disabled={!messageSubject.trim() || !messageContent.trim() || isSending}
-                  className="bg-blue-900 hover:bg-blue-800"
                 >
                   {isSending ? (
                     <>
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                      Sending Message...
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Sending...
                     </>
                   ) : (
                     <>
-                      <Send className="h-4 w-4 mr-2" />
+                      <Send className="mr-2 h-4 w-4" />
                       Send Message
                     </>
                   )}
                 </Button>
-              </DialogFooter>
+              </>
             )}
-          </DialogContent>
-        </Dialog>
-      </div>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

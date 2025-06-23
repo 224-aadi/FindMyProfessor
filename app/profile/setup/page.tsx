@@ -238,10 +238,10 @@ export default function ProfileSetupPage() {
               {currentStep === 2 && (
                 <div className="space-y-6">
                   <div>
-                    <Label>Research Interests</Label>
+                    <Label>Areas of Interest</Label>
                     <div className="flex gap-2 mt-2">
                       <Input
-                        placeholder="e.g., Machine Learning, AI"
+                        placeholder="e.g., Machine Learning, Art History, Environmental Science"
                         value={tempInterest}
                         onChange={(e) => setTempInterest(e.target.value)}
                         onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addItem('researchInterests', tempInterest), setTempInterest(''))}
@@ -271,7 +271,7 @@ export default function ProfileSetupPage() {
                     <Label>Relevant Courses</Label>
                     <div className="flex gap-2 mt-2">
                       <Input
-                        placeholder="e.g., CS 161, MAT 21C"
+                        placeholder="e.g., CS 161, MAT 21C, ART 001"
                         value={tempCourse}
                         onChange={(e) => setTempCourse(e.target.value)}
                         onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addItem('courses', tempCourse), setTempCourse(''))}
@@ -298,10 +298,10 @@ export default function ProfileSetupPage() {
                   </div>
 
                   <div>
-                    <Label>Technical Skills</Label>
+                    <Label>Skills & Competencies</Label>
                     <div className="flex gap-2 mt-2">
                       <Input
-                        placeholder="e.g., Python, MATLAB, Statistics"
+                        placeholder="e.g., Python, Writing, Lab Techniques, Public Speaking"
                         value={tempSkill}
                         onChange={(e) => setTempSkill(e.target.value)}
                         onKeyPress={(e) => e.key === 'Enter' && (e.preventDefault(), addItem('skills', tempSkill), setTempSkill(''))}
@@ -336,37 +336,37 @@ export default function ProfileSetupPage() {
                     <Label htmlFor="careerGoals">Career Goals</Label>
                     <Textarea
                       id="careerGoals"
-                      placeholder="What are your career aspirations? (e.g., Graduate school, Industry, Research)"
+                      placeholder="What are your career aspirations? (e.g., Graduate school, Industry, Entrepreneurship, Academia)"
                       value={profileData.careerGoals}
                       onChange={(e) => setProfileData(prev => ({ ...prev, careerGoals: e.target.value }))}
                       rows={3}
                     />
                   </div>
                   <div>
-                    <Label htmlFor="researchGoals">Research Goals</Label>
+                    <Label htmlFor="researchGoals">Academic Goals</Label>
                     <Textarea
                       id="researchGoals"
-                      placeholder="What specific research areas or questions interest you?"
+                      placeholder="What are your academic goals? (e.g., specific projects, learning objectives, areas you want to explore)"
                       value={profileData.researchGoals}
                       onChange={(e) => setProfileData(prev => ({ ...prev, researchGoals: e.target.value }))}
                       rows={3}
                     />
                   </div>
                   <div>
-                    <Label htmlFor="previousResearch">Previous Research Experience</Label>
+                    <Label htmlFor="previousResearch">Previous Experience</Label>
                     <Textarea
                       id="previousResearch"
-                      placeholder="Describe any previous research experience, projects, or internships"
+                      placeholder="Describe any relevant experience (projects, internships, coursework, volunteer work, etc.)"
                       value={profileData.previousResearch}
                       onChange={(e) => setProfileData(prev => ({ ...prev, previousResearch: e.target.value }))}
                       rows={3}
                     />
                   </div>
                   <div>
-                    <Label htmlFor="relevantExperience">Relevant Experience</Label>
+                    <Label htmlFor="relevantExperience">Additional Experience</Label>
                     <Textarea
                       id="relevantExperience"
-                      placeholder="Any other relevant experience (work, volunteering, leadership, etc.)"
+                      placeholder="Any other relevant experience (work, volunteering, leadership, clubs, etc.)"
                       value={profileData.relevantExperience}
                       onChange={(e) => setProfileData(prev => ({ ...prev, relevantExperience: e.target.value }))}
                       rows={3}
@@ -414,14 +414,14 @@ export default function ProfileSetupPage() {
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
-                      <Label htmlFor="locationPreference">Location Preference</Label>
+                      <Label htmlFor="locationPreference">Meeting Preference</Label>
                       <Select value={profileData.locationPreference} onValueChange={(value) => setProfileData(prev => ({ ...prev, locationPreference: value }))}>
                         <SelectTrigger>
                           <SelectValue placeholder="Select preference" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="on-campus">On-campus research</SelectItem>
-                          <SelectItem value="remote">Remote/Online research</SelectItem>
+                          <SelectItem value="on-campus">On-campus meetings</SelectItem>
+                          <SelectItem value="remote">Remote/Online meetings</SelectItem>
                           <SelectItem value="hybrid">Hybrid (both)</SelectItem>
                           <SelectItem value="no-preference">No preference</SelectItem>
                         </SelectContent>
